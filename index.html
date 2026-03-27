@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ZIP Media Explorer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+
+body{
+  font-family:system-ui;
+  margin:0;
+  background:#f4f4f4;
+  padding:16px;
+}
+
+.container{
+  max-width:800px;
+  margin:auto;
+  background:white;
+  padding:20px;
+  border-radius:12px;
+  box-shadow:0 4px 12px rgba(0,0,0,.1);
+}
+
+h1{
+  margin-top:0;
+}
+
+.url-row{
+  display:flex;
+  gap:6px;
+}
+
+input[type=text]{
+  width:100%;
+  padding:8px;
+}
+
+button{
+  padding:8px 12px;
+  border:none;
+  background:#4a6ee0;
+  color:white;
+  border-radius:6px;
+  cursor:pointer;
+}
+
+button.secondary{
+  background:#777;
+}
+
+label{
+  display:block;
+  margin-top:12px;
+}
+
+#fileList{
+  margin-top:16px;
+  border:1px solid #ddd;
+  border-radius:6px;
+  max-height:300px;
+  overflow:auto;
+}
+
+.file{
+  padding:8px;
+  border-bottom:1px solid #eee;
+  cursor:pointer;
+}
+
+.file:hover{
+  background:#f0f0f0;
+}
+
+.file.folder{
+  font-weight:bold;
+}
+
+#preview{
+  margin-top:16px;
+  text-align:center;
+}
+
+img,video{
+  max-width:100%;
+  border-radius:6px;
+}
+
+audio{
+  width:100%;
+}
+
+.status{
+  color:#666;
+  margin-top:8px;
+}
+
+.typeBox{
+  margin-top:10px;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>ZIP Media Explorer</h1>
+
+<label>ZIP URL</label>
+
+<div class="url-row">
+<input id="zipUrl" placeholder="https://example.com/file.zip">
+<button class="secondary" id="pasteBtn">Paste</button>
+</div>
+
+<label>
+<input type="checkbox" id="useUncors" checked>
+Use Uncors proxy
+</label>
+
+<button id="loadZip">Load ZIP</button>
+
+<div id="status" class="status"></div>
+
+<div id="fileList"></div>
+
+<div class="typeBox">
+<label>Preview Type</label>
+<label><input type="radio" name="type" value="image"> Image</label>
+<label><input type="radio" name="type" value="video"> Video</label>
+<label><input type="radio" name="type" value="audio"> Audio</label>
+</div>
+
+<div id="preview"></div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js"></script>
+
+<script>
+
+let zipData=null
+let currentFile=null
+
+function fetchURL(url){
+  if(document.getElementById("useUncors").checked)
+    return "/uncors?url="+encodeURIComponent(url)
+  return url
+}
+
+function inferType(name){
+
+  const ext=name.split(".").pop().toLowerCase()
+
+  if(["png","jpg","jpeg","gif","webp"].includes(ext)) return "image"
+  if(["mp4","webm","mov","mkv"].includes(ext)) return "video"
+  if(["mp3","wav","ogg","flac"].includes(ext)) return "audio"
+
+  return "image"
+}
+
+function setType(type){
+
+  document.querySelectorAll("input[name=type]").forEach(r=>{
+    r.checked = r.value===type
+  })
+
+}
+
+async function previewFile(name){
+
+  currentFile=name
+
+  const file=zipData.file(name)
+
+  if(!file) return
+
+  const blob=await file.async("blob")
+  const url=URL.createObjectURL(blob)
+
+  const preview=document.getElementById("preview")
+  preview.innerHTML=""
+
+  const type=document.querySelector("input[name=type]:checked").value
+
+  if(type==="image"){
+
+    const img=document.createElement("img")
+    img.src=url
+    preview.appendChild(img)
+
+  }
+
+  if(type==="video"){
+
+    const v=document.createElement("video")
+    v.src=url
+    v.controls=true
+    preview.appendChild(v)
+
+  }
+
+  if(type==="audio"){
+
+    const a=document.createElement("audio")
+    a.src=url
+    a.controls=true
+    preview.appendChild(a)
+
+  }
+
+}
+
+document.querySelectorAll("input[name=type]").forEach(r=>{
+
+  r.onchange=()=>{
+    if(currentFile)
+      previewFile(currentFile)
+  }
+
+})
+
+document.getElementById("pasteBtn").onclick=async()=>{
+  const text=await navigator.clipboard.readText()
+  document.getElementById("zipUrl").value=text
+}
+
+document.getElementById("loadZip").onclick=async()=>{
+
+  const url=document.getElementById("zipUrl").value
+  const status=document.getElementById("status")
+
+  status.textContent="Downloading ZIP..."
+
+  try{
+
+    const r=await fetch(fetchURL(url))
+    const buf=await r.arrayBuffer()
+
+    status.textContent="Loading ZIP..."
+
+    zipData=await JSZip.loadAsync(buf)
+
+    status.textContent="ZIP loaded."
+
+    populateFiles()
+
+  }catch(e){
+
+    status.textContent="Error: "+e.message
+
+  }
+
+}
+
+function populateFiles(){
+
+  const list=document.getElementById("fileList")
+  list.innerHTML=""
+
+  zipData.forEach((path,file)=>{
+
+    const div=document.createElement("div")
+    div.className="file"
+
+    if(file.dir){
+      div.textContent="📁 "+path
+      div.classList.add("folder")
+      return
+    }
+
+    div.textContent="📄 "+path
+
+    div.onclick=()=>{
+
+      const type=inferType(path)
+      setType(type)
+
+      previewFile(path)
+
+    }
+
+    list.appendChild(div)
+
+  })
+
+}
+
+</script>
+
+</body>
+</html>
